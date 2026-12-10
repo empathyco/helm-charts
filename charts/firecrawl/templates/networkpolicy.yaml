@@ -1,0 +1,49 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $release := include "firecrawl.selectorLabels" (dict "ctx" .) | fromYaml }}
+# Internal components only talk to pods of this release.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-internal
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml $release | nindent 6 }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: ["api"]
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $release | nindent 14 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-api
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "firecrawl.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  {{- $peers := list }}
+  {{- if .Values.networkPolicy.api.allowSameNamespace }}
+  {{- $peers = append $peers (dict "podSelector" dict) }}
+  {{- else }}
+  {{- $peers = append $peers (dict "podSelector" (dict "matchLabels" $release)) }}
+  {{- end }}
+  {{- $peers = concat $peers .Values.networkPolicy.api.from }}
+  ingress:
+    - from:
+        {{- toYaml $peers | nindent 8 }}
+      ports:
+        - port: http
+          protocol: TCP
+{{- end }}

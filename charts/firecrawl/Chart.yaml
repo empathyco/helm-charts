@@ -1,0 +1,17 @@
+apiVersion: v2
+name: firecrawl
+description: A Helm chart for self-hosted Firecrawl (API, workers, Playwright, Redis, RabbitMQ and the NuQ queue schema)
+home: https://github.com/firecrawl/firecrawl
+type: application
+version: 0.1.0
+appVersion: "2.11.938"
+keywords:
+  - firecrawl
+  - scraping
+  - crawler
+sources:
+  - https://github.com/firecrawl/firecrawl
+  - https://github.com/empathyco/helm-charts/tree/main/charts/firecrawl
+maintainers:
+  - name: Empathy Platform Team
+    email: ops@empathy.co

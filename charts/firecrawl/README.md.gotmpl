@@ -1,0 +1,102 @@
+# firecrawl
+
+{{ template "chart.versionBadge" . }}{{ template "chart.typeBadge" . }}{{ template "chart.appVersionBadge" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+## Overview
+
+The chart deploys the Firecrawl API and its worker processes from the official
+`ghcr.io/firecrawl/firecrawl` image, plus:
+
+- **Playwright service** for JavaScript rendering
+- **Redis** (rate limiting, caches), no persistence
+- **RabbitMQ** (NuQ job notifications), no persistence
+- **NuQ Postgres**, the job queue. Either the built-in single instance (upstream
+  `ghcr.io/firecrawl/nuq-postgres` image) or an external Postgres such as
+  [CloudNativePG](https://cloudnative-pg.io/), with the `nuqSchema` Job applying
+  the queue schema
+
+> **Note**
+> Self-hosted Firecrawl has no API authentication (`USE_DB_AUTHENTICATION=false`).
+> Keep the API internal: enable `networkPolicy` and avoid public Ingresses.
+
+## Install
+
+```bash
+helm repo add empathy-public https://empathyco.github.io/helm-charts
+helm install firecrawl empathy-public/firecrawl -n firecrawl --create-namespace
+```
+
+Smoke test:
+
+```bash
+kubectl -n firecrawl port-forward svc/firecrawl-api 3002:3002
+curl -s localhost:3002/v2/scrape -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com","formats":["markdown"]}'
+```
+
+## External Postgres (production)
+
+NuQ relies on [pg_cron](https://github.com/citusdata/pg_cron) for lock reaping,
+crawl completion and cleanup. The database needs:
+
+- `pg_cron` in `shared_preload_libraries`, with `cron.database_name` set to the
+  NuQ database. If local password-less connections are not allowed (e.g.
+  CloudNativePG), also set `cron.use_background_workers = on` and raise
+  `max_worker_processes` (e.g. 32).
+- The `pg_cron` and `pgcrypto` extensions created by a superuser, and
+  `GRANT USAGE ON SCHEMA cron TO <app user>`.
+
+Then disable the built-in database and let the `nuqSchema` Job create the
+schema as the application user, so tables and cron jobs are owned by it:
+
+```yaml
+nuqPostgres:
+  enabled: false
+nuqSchema:
+  enabled: true
+secret:
+  # Must contain NUQ_DATABASE_URL (and optionally NUQ_DATABASE_URL_LISTEN),
+  # e.g. postgresql://firecrawl:<password>@firecrawl-postgresql-rw:5432/firecrawl
+  existingSecret: firecrawl-env
+```
+
+The Job reads `nuq.sql` from the upstream `nuq-postgres` image (`nuqSchema.image`),
+so keep its tag on the same Firecrawl release as `image.tag`. The script is
+idempotent and runs on every install and upgrade, before the pods roll.
+`ALTER SYSTEM` statements are dropped (`nuqSchema.stripAlterSystem`); apply
+equivalent tuning through your Postgres configuration.
+
+With Argo CD, Helm hooks are mapped to PreSync/PostSync phases. To order the Job
+with sync waves instead:
+
+```yaml
+nuqSchema:
+  helmHooks: false
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+```
+
+## Upgrading Firecrawl
+
+Upstream publishes versioned tags for `ghcr.io/firecrawl/firecrawl` only;
+Playwright and nuq-postgres use `sha-*` tags. When bumping `image.tag`, pick the
+`playwright.image.tag`, `nuqPostgres.image.tag` and `nuqSchema.image.tag` built
+from the same upstream commit.
+
+## License
+
+This chart is MIT licensed. It deploys the upstream Firecrawl images and does not
+include Firecrawl source code. Firecrawl itself is licensed under
+[AGPL-3.0](https://github.com/firecrawl/firecrawl/blob/main/LICENSE).
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.valuesSection" . }}
