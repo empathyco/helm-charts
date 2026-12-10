@@ -208,7 +208,8 @@ playwright:
   # -- Affinity override
   affinity: {}
 
-# Built-in Redis (rate limiting and caches), no persistence and no auth.
+# Built-in Redis, no auth. Besides rate limits and caches it holds the crawl and
+# batch-scrape state (crawl:<id>* keys, 24h TTL): losing it breaks in-flight crawls.
 redis:
   # -- Deploy Redis. When false, set REDIS_URL and REDIS_RATE_LIMIT_URL in `config` or the Secret
   enabled: true
@@ -221,6 +222,18 @@ redis:
     pullPolicy: IfNotPresent
   # -- Redis port
   port: 6379
+  # -- Redis memory cap (e.g. `800mb`), keep it below the memory limit. Empty means no cap
+  maxmemory: ""
+  # -- Eviction policy when `maxmemory` is reached. Every Firecrawl key has a TTL, so `volatile-ttl`
+  # evicts the keys closest to expiry (oldest crawls) first. Empty keeps the Redis default (noeviction)
+  maxmemoryPolicy: ""
+  persistence:
+    # -- Persist Redis with AOF (appendfsync everysec) on a PVC, so in-flight crawls survive a restart
+    enabled: false
+    # -- PVC size. AOF rewrites need room for about twice the dataset
+    size: 2Gi
+    # -- Storage class (empty uses the cluster default)
+    storageClass: ""
   # -- Redis resources
   resources: {}
   # -- Container security context for Redis

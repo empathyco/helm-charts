@@ -3,7 +3,7 @@ name: firecrawl
 description: A Helm chart for self-hosted Firecrawl (API, workers, Playwright, Redis, RabbitMQ and the NuQ queue schema)
 home: https://github.com/firecrawl/firecrawl
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "2.11.938"
 keywords:
   - firecrawl
