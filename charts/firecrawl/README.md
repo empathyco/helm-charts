@@ -12,7 +12,7 @@ The chart deploys the Firecrawl API and its worker processes from the official
 `ghcr.io/firecrawl/firecrawl` image, plus:
 
 - **Playwright service** for JavaScript rendering
-- **Redis** (rate limiting, caches), no persistence
+- **Redis** (rate limits, caches and crawl state), optional AOF persistence
 - **RabbitMQ** (NuQ job notifications), no persistence
 - **NuQ Postgres**, the job queue. Either the built-in single instance (upstream
   `ghcr.io/firecrawl/nuq-postgres` image) or an external Postgres such as
@@ -80,6 +80,25 @@ nuqSchema:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-1"
+```
+
+## Redis persistence
+
+Redis holds the crawl and batch-scrape state (`crawl:<id>*` keys, 24h TTL).
+Without persistence, a Redis restart during a crawl silently truncates it: the
+crawl reports `completed` with only the pages done so far. Enable AOF on a PVC
+and cap memory below the container limit:
+
+```yaml
+redis:
+  maxmemory: 800mb
+  maxmemoryPolicy: volatile-ttl
+  persistence:
+    enabled: true
+    size: 5Gi
+  resources:
+    limits:
+      memory: 1Gi
 ```
 
 ## Upgrading Firecrawl
@@ -216,6 +235,11 @@ include Firecrawl source code. Firecrawl itself is licensed under
 | redis.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | redis.image.repository | string | `"redis"` | Redis image repository |
 | redis.image.tag | string | `"7.4.12-alpine"` | Redis image tag |
+| redis.maxmemory | string | `""` | Redis memory cap (e.g. `800mb`), keep it below the memory limit. Empty means no cap |
+| redis.maxmemoryPolicy | string | `""` | Eviction policy when `maxmemory` is reached. Every Firecrawl key has a TTL, so `volatile-ttl` evicts the keys closest to expiry (oldest crawls) first. Empty keeps the Redis default (noeviction) |
+| redis.persistence.enabled | bool | `false` | Persist Redis with AOF (appendfsync everysec) on a PVC, so in-flight crawls survive a restart |
+| redis.persistence.size | string | `"2Gi"` | PVC size. AOF rewrites need room for about twice the dataset |
+| redis.persistence.storageClass | string | `""` | Storage class (empty uses the cluster default) |
 | redis.port | int | `6379` | Redis port |
 | redis.resources | object | `{}` | Redis resources |
 | redis.securityContext | object | `{}` | Container security context for Redis |

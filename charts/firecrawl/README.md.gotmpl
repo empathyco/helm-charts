@@ -12,7 +12,7 @@ The chart deploys the Firecrawl API and its worker processes from the official
 `ghcr.io/firecrawl/firecrawl` image, plus:
 
 - **Playwright service** for JavaScript rendering
-- **Redis** (rate limiting, caches), no persistence
+- **Redis** (rate limits, caches and crawl state), optional AOF persistence
 - **RabbitMQ** (NuQ job notifications), no persistence
 - **NuQ Postgres**, the job queue. Either the built-in single instance (upstream
   `ghcr.io/firecrawl/nuq-postgres` image) or an external Postgres such as
@@ -80,6 +80,25 @@ nuqSchema:
     argocd.argoproj.io/hook: Sync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-1"
+```
+
+## Redis persistence
+
+Redis holds the crawl and batch-scrape state (`crawl:<id>*` keys, 24h TTL).
+Without persistence, a Redis restart during a crawl silently truncates it: the
+crawl reports `completed` with only the pages done so far. Enable AOF on a PVC
+and cap memory below the container limit:
+
+```yaml
+redis:
+  maxmemory: 800mb
+  maxmemoryPolicy: volatile-ttl
+  persistence:
+    enabled: true
+    size: 5Gi
+  resources:
+    limits:
+      memory: 1Gi
 ```
 
 ## Upgrading Firecrawl
