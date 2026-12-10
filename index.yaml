@@ -1387,6 +1387,28 @@ entries:
   firecrawl:
   - apiVersion: v2
     appVersion: 2.11.938
+    created: "2026-12-10T14:17:15.519560886Z"
+    description: A Helm chart for self-hosted Firecrawl (API, workers, Playwright,
+      Redis, RabbitMQ and the NuQ queue schema)
+    digest: aba1ab11065fba3faded99b02f7ee23a3c066b979a0cca03b539dc9c390efc09
+    home: https://github.com/firecrawl/firecrawl
+    keywords:
+    - firecrawl
+    - scraping
+    - crawler
+    maintainers:
+    - email: ops@empathy.co
+      name: Empathy Platform Team
+    name: firecrawl
+    sources:
+    - https://github.com/firecrawl/firecrawl
+    - https://github.com/empathyco/helm-charts/tree/main/charts/firecrawl
+    type: application
+    urls:
+    - https://github.com/empathyco/helm-charts/releases/download/firecrawl-0.2.0/firecrawl-0.2.0.tgz
+    version: 0.2.0
+  - apiVersion: v2
+    appVersion: 2.11.938
     created: "2026-12-10T13:41:57.484920813Z"
     description: A Helm chart for self-hosted Firecrawl (API, workers, Playwright,
       Redis, RabbitMQ and the NuQ queue schema)
@@ -1467,4 +1489,4 @@ entries:
     urls:
     - https://github.com/empathyco/helm-charts/releases/download/yace-exporter-0.1.0/yace-exporter-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-10T13:41:57.485042001Z"
+generated: "2026-12-10T14:17:15.51968546Z"
