@@ -23,7 +23,28 @@ spec:
         - name: redis
           image: "{{ $c.image.repository }}:{{ $c.image.tag }}"
           imagePullPolicy: {{ $c.image.pullPolicy }}
-          args: ["--bind", "0.0.0.0", "--port", {{ $c.port | quote }}, "--save", "", "--appendonly", "no"]
+          args:
+            - --bind
+            - 0.0.0.0
+            - --port
+            - {{ $c.port | quote }}
+            # No RDB snapshots; AOF only when persisted.
+            - --save
+            - ""
+            - --appendonly
+            - {{ ternary "yes" "no" $c.persistence.enabled | quote }}
+            {{- if $c.persistence.enabled }}
+            - --appendfsync
+            - everysec
+            {{- end }}
+            {{- with $c.maxmemory }}
+            - --maxmemory
+            - {{ . | quote }}
+            {{- end }}
+            {{- with $c.maxmemoryPolicy }}
+            - --maxmemory-policy
+            - {{ . | quote }}
+            {{- end }}
           {{- with $c.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -50,8 +71,30 @@ spec:
               mountPath: /data
       volumes:
         - name: data
+          {{- if $c.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "firecrawl.fullname" . }}-redis
+          {{- else }}
           emptyDir: {}
+          {{- end }}
       {{- include "firecrawl.scheduling" (dict "ctx" . "c" dict) | nindent 6 }}
+{{- if $c.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-redis
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" . "component" "redis") | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $c.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $c.persistence.size }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
