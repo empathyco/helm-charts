@@ -1,0 +1,328 @@
+# -- Override the chart name
+nameOverride: ""
+# -- Override the full name of the release resources
+fullnameOverride: ""
+# -- Labels added to every resource
+commonLabels: {}
+# -- Image pull secrets for every pod
+imagePullSecrets: []
+
+# Firecrawl image, shared by the API and every worker process.
+image:
+  # -- Firecrawl image repository
+  repository: ghcr.io/firecrawl/firecrawl
+  # -- Firecrawl image tag. Defaults to the chart appVersion
+  tag: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  # -- Create a ServiceAccount for the Firecrawl pods
+  create: true
+  # -- ServiceAccount name. Defaults to the full name when `create` is true, `default` otherwise
+  name: ""
+  # -- ServiceAccount annotations
+  annotations: {}
+  # -- Mount the ServiceAccount token (Firecrawl does not call the Kubernetes API)
+  automountServiceAccountToken: false
+
+# -- Pod security context for every pod
+podSecurityContext: {}
+# -- Container security context for every Firecrawl process and Playwright
+securityContext: {}
+# -- Annotations for every pod
+podAnnotations: {}
+# -- Labels for every pod
+podLabels: {}
+# -- Default node selector for every pod
+nodeSelector: {}
+# -- Default tolerations for every pod
+tolerations: []
+# -- Default affinity for every pod
+affinity: {}
+
+# -- Plain environment variables for every Firecrawl process, stored in a ConfigMap.
+# They override the computed defaults (REDIS_URL, PLAYWRIGHT_MICROSERVICE_URL, NUQ_RABBITMQ_URL, ...).
+# See https://github.com/firecrawl/firecrawl/blob/main/apps/api/.env.example
+config:
+  ENV: "production"
+  LOGGING_LEVEL: "INFO"
+  # Self-hosted Firecrawl has no API key auth when this is false.
+  USE_DB_AUTHENTICATION: "false"
+  NUM_WORKERS_PER_QUEUE: "8"
+
+secret:
+  # -- Name of an existing Secret loaded with envFrom into every Firecrawl process (and the NuQ schema Job).
+  # It must provide `NUQ_DATABASE_URL` (and optionally `NUQ_DATABASE_URL_LISTEN`) when `nuqPostgres.enabled` is false.
+  # Typical keys: NUQ_DATABASE_URL, BULL_AUTH_KEY, OPENAI_API_KEY.
+  existingSecret: ""
+  # -- Keys for a chart-managed Secret, loaded with envFrom. Prefer `existingSecret` for real credentials.
+  values: {}
+
+# The public HTTP API.
+api:
+  # -- API replicas
+  replicaCount: 1
+  # -- API container port
+  port: 3002
+  # -- Node.js heap limit in MB (--max-old-space-size). Keep below the memory limit
+  maxOldSpaceSize: 6144
+  # -- API resources
+  resources: {}
+  # -- Extra environment variables for the API
+  extraEnv: []
+  # -- Node selector override for the API
+  nodeSelector: {}
+  # -- Tolerations override for the API
+  tolerations: []
+  # -- Affinity override for the API
+  affinity: {}
+  service:
+    # -- API Service type
+    type: ClusterIP
+    # -- API Service port
+    port: 3002
+    # -- API Service annotations
+    annotations: {}
+  ingress:
+    # -- Expose the API through an Ingress. Mind that self-hosted Firecrawl has no auth by default
+    enabled: false
+    # -- Ingress class name
+    className: ""
+    # -- Ingress annotations
+    annotations: {}
+    # -- Ingress hosts, each with `host` and `paths` (`path`, `pathType`)
+    hosts: []
+    # -- Ingress TLS configuration
+    tls: []
+
+# Legacy queue worker (crawl bookkeeping and non-NuQ jobs).
+worker:
+  # -- Run the queue worker
+  enabled: true
+  # -- Queue worker replicas
+  replicaCount: 1
+  # -- Queue worker health port
+  port: 3005
+  # -- Node.js heap limit in MB
+  maxOldSpaceSize: 3072
+  # -- Queue worker resources
+  resources: {}
+  # -- Extra environment variables
+  extraEnv: []
+  # -- Node selector override
+  nodeSelector: {}
+  # -- Tolerations override
+  tolerations: []
+  # -- Affinity override
+  affinity: {}
+
+# NuQ workers: process the scrape jobs stored in the NuQ Postgres queue.
+nuqWorker:
+  # -- NuQ worker replicas (main scrape throughput knob)
+  replicaCount: 2
+  # -- NuQ worker health port
+  port: 3006
+  # -- Node.js heap limit in MB
+  maxOldSpaceSize: 3072
+  # -- NuQ worker resources
+  resources: {}
+  # -- Extra environment variables
+  extraEnv: []
+  # -- Node selector override
+  nodeSelector: {}
+  # -- Tolerations override
+  tolerations: []
+  # -- Affinity override
+  affinity: {}
+
+# NuQ prefetch worker: moves queued jobs to workers ahead of time.
+nuqPrefetchWorker:
+  # -- Run the NuQ prefetch worker
+  enabled: true
+  # -- NuQ prefetch worker replicas
+  replicaCount: 1
+  # -- NuQ prefetch worker health port
+  port: 3011
+  # -- Node.js heap limit in MB
+  maxOldSpaceSize: 2048
+  # -- NuQ prefetch worker resources
+  resources: {}
+  # -- Extra environment variables
+  extraEnv: []
+  # -- Node selector override
+  nodeSelector: {}
+  # -- Tolerations override
+  tolerations: []
+  # -- Affinity override
+  affinity: {}
+
+# Extract worker: `/extract` and LLM formats. Needs OPENAI_BASE_URL/OPENAI_API_KEY (or OLLAMA_BASE_URL) and MODEL_NAME.
+extractWorker:
+  # -- Run the extract worker
+  enabled: false
+  # -- Extract worker replicas
+  replicaCount: 1
+  # -- Extract worker health port
+  port: 3004
+  # -- Node.js heap limit in MB
+  maxOldSpaceSize: 3072
+  # -- Extract worker resources
+  resources: {}
+  # -- Extra environment variables
+  extraEnv: []
+  # -- Node selector override
+  nodeSelector: {}
+  # -- Tolerations override
+  tolerations: []
+  # -- Affinity override
+  affinity: {}
+
+# Playwright service: renders JavaScript-heavy pages for the workers.
+playwright:
+  # -- Deploy the Playwright service. When false, set PLAYWRIGHT_MICROSERVICE_URL in `config`
+  enabled: true
+  image:
+    # -- Playwright image repository
+    repository: ghcr.io/firecrawl/playwright-service
+    # -- Playwright image tag (upstream only publishes `latest` and `sha-*` tags)
+    tag: "sha-8b950c45c8ca"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Playwright replicas
+  replicaCount: 1
+  # -- Playwright port
+  port: 3000
+  # -- Concurrent browser pages per replica
+  maxConcurrentPages: 10
+  # -- Block media downloads (`"true"`/`"false"`, empty keeps the upstream default)
+  blockMedia: ""
+  # -- Playwright resources (Chromium needs memory)
+  resources: {}
+  # -- Extra environment variables
+  extraEnv: []
+  # -- Node selector override
+  nodeSelector: {}
+  # -- Tolerations override
+  tolerations: []
+  # -- Affinity override
+  affinity: {}
+
+# Built-in Redis (rate limiting and caches), no persistence and no auth.
+redis:
+  # -- Deploy Redis. When false, set REDIS_URL and REDIS_RATE_LIMIT_URL in `config` or the Secret
+  enabled: true
+  image:
+    # -- Redis image repository
+    repository: redis
+    # -- Redis image tag
+    tag: "7.4.12-alpine"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Redis port
+  port: 6379
+  # -- Redis resources
+  resources: {}
+  # -- Container security context for Redis
+  securityContext: {}
+
+# Built-in RabbitMQ (NuQ job completion notifications), no persistence, default guest user.
+rabbitmq:
+  # -- Deploy RabbitMQ. When false, set NUQ_RABBITMQ_URL in `config` or the Secret
+  enabled: true
+  image:
+    # -- RabbitMQ image repository
+    repository: rabbitmq
+    # -- RabbitMQ image tag
+    tag: "3.13.7-alpine"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- AMQP port
+  port: 5672
+  # -- RabbitMQ resources
+  resources: {}
+  # -- Container security context for RabbitMQ
+  securityContext: {}
+
+# Built-in NuQ Postgres using the upstream image (Postgres + pg_cron + nuq.sql at initdb).
+# Single instance, meant for evaluation. For production use an external Postgres with
+# pg_cron (e.g. CloudNativePG) and `nuqSchema`.
+nuqPostgres:
+  # -- Deploy the built-in NuQ Postgres StatefulSet
+  enabled: true
+  image:
+    # -- NuQ Postgres image repository
+    repository: ghcr.io/firecrawl/nuq-postgres
+    # -- NuQ Postgres image tag (upstream only publishes `latest` and `sha-*` tags)
+    tag: "sha-9b966a6b56c0"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  auth:
+    # -- Database user
+    username: postgres
+    # -- Database name
+    database: postgres
+    # -- Existing Secret with the password under `passwordKey`. Takes precedence over `password`
+    existingSecret: ""
+    # -- Key in `existingSecret` holding the password
+    passwordKey: password
+    # -- Password used when `existingSecret` is empty. Must be URL-safe
+    password: "firecrawl"
+  persistence:
+    # -- Persist the queue on a PVC (otherwise an emptyDir)
+    enabled: true
+    # -- PVC size
+    size: 10Gi
+    # -- Storage class (empty uses the cluster default)
+    storageClass: ""
+  # -- NuQ Postgres resources
+  resources: {}
+
+# Job that applies the NuQ schema (tables, indexes, pg_cron jobs) to the NuQ database.
+# Needed for an external Postgres: upstream only runs nuq.sql at initdb in its own image.
+# The SQL is read from the upstream nuq-postgres image, so keep `image.tag` on the same
+# Firecrawl release as the main image. The script is idempotent and runs on every install/upgrade.
+# The database must already have pg_cron (shared_preload_libraries, cron.database_name set to
+# this database) and pgcrypto created, and the connecting user needs USAGE on schema `cron`.
+nuqSchema:
+  # -- Run the NuQ schema Job. It connects with `NUQ_DATABASE_URL` from `secret.existingSecret`
+  enabled: false
+  image:
+    # -- Image that contains psql and the upstream nuq.sql
+    repository: ghcr.io/firecrawl/nuq-postgres
+    # -- Image tag (`sha-*`), matching the Firecrawl release
+    tag: "sha-9b966a6b56c0"
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+  # -- Path of nuq.sql inside the image
+  sqlPath: /docker-entrypoint-initdb.d/010-nuq.sql
+  # -- Drop `ALTER SYSTEM` and `pg_reload_conf()` statements (needed when the user is not a superuser
+  # or ALTER SYSTEM is disabled, e.g. CloudNativePG). Apply that tuning through postgresql.conf instead
+  stripAlterSystem: true
+  # -- Add Helm hook annotations: pre-install,pre-upgrade with an external database (it must be reachable
+  # before install), post-install,pre-upgrade with the built-in nuqPostgres. Disable when the deploying tool
+  # orders the Job itself (e.g. Argo CD sync waves through `annotations`)
+  helmHooks: true
+  # -- Extra Job annotations (e.g. `argocd.argoproj.io/hook: Sync`)
+  annotations: {}
+  # -- Job backoffLimit
+  backoffLimit: 6
+  # -- Job activeDeadlineSeconds
+  activeDeadlineSeconds: 900
+  # -- Job resources
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+networkPolicy:
+  # -- Create NetworkPolicies: Redis, RabbitMQ, Playwright, NuQ Postgres and the workers only accept
+  # traffic from this release; the API accepts traffic per the rules below
+  enabled: false
+  api:
+    # -- Allow every pod in the release namespace to reach the API
+    allowSameNamespace: true
+    # -- Extra NetworkPolicy peers allowed to reach the API (namespaceSelector/podSelector/ipBlock)
+    from: []

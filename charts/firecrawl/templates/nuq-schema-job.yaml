@@ -1,0 +1,81 @@
+{{- if .Values.nuqSchema.enabled }}
+{{- $c := .Values.nuqSchema }}
+{{- if and (not .Values.nuqPostgres.enabled) (not .Values.secret.existingSecret) }}
+{{- fail "nuqSchema needs NUQ_DATABASE_URL: set secret.existingSecret or enable nuqPostgres" }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-nuq-schema
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" . "component" "nuq-schema") | nindent 4 }}
+  annotations:
+    {{- if $c.helmHooks }}
+    {{- /*
+    External database: it exists before the release, so apply the schema before
+    any pod starts (post-install would deadlock with --wait: workers need it).
+    Built-in nuqPostgres: its initdb applies nuq.sql on install; upgrades go first.
+    */}}
+    helm.sh/hook: {{ ternary "post-install,pre-upgrade" "pre-install,pre-upgrade" .Values.nuqPostgres.enabled }}
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    {{- end }}
+    {{- with $c.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  backoffLimit: {{ $c.backoffLimit }}
+  activeDeadlineSeconds: {{ $c.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "firecrawl.selectorLabels" (dict "ctx" . "component" "nuq-schema") | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        # `postgres` user of the upstream image.
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: apply
+          image: "{{ $c.image.repository }}:{{ $c.image.tag }}"
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          command: ["bash", "-ceu"]
+          args:
+            - |
+              until pg_isready -q -d "$NUQ_DATABASE_URL"; do echo "waiting for the NuQ database"; sleep 5; done
+              {{- if $c.stripAlterSystem }}
+              sed -E '/^ALTER SYSTEM /d; /^SELECT pg_reload_conf\(\);/d' {{ $c.sqlPath }} \
+                | psql "$NUQ_DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null -f -
+              {{- else }}
+              psql "$NUQ_DATABASE_URL" -v ON_ERROR_STOP=1 -q -o /dev/null -f {{ $c.sqlPath }}
+              {{- end }}
+              echo "NuQ schema applied: $(psql "$NUQ_DATABASE_URL" -Atc 'select count(*) from cron.job') pg_cron jobs"
+          {{- /* Only pre-existing Secrets: chart resources do not exist yet in pre-install. */}}
+          {{- with .Values.secret.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          env:
+            - name: PGAPPNAME
+              value: firecrawl-nuq-schema
+            {{- include "firecrawl.nuqPostgresEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          {{- with $c.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

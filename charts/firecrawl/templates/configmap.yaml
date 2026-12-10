@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "firecrawl.fullname" . }}-config
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" .) | nindent 4 }}
+data:
+  {{- $cfg := merge (deepCopy (default dict .Values.config)) (include "firecrawl.defaultConfig" . | fromYaml) }}
+  {{- range $k, $v := $cfg }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}

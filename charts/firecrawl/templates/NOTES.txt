@@ -1,0 +1,19 @@
+Firecrawl {{ .Chart.AppVersion }} is deployed in {{ .Release.Namespace }}.
+
+API from inside the cluster:
+  http://{{ include "firecrawl.fullname" . }}-api.{{ .Release.Namespace }}.svc:{{ .Values.api.service.port }}
+
+Smoke test:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "firecrawl.fullname" . }}-api 3002:{{ .Values.api.service.port }}
+  curl -s localhost:3002/v2/scrape -H 'Content-Type: application/json' \
+    -d '{"url":"https://example.com","formats":["markdown"]}'
+{{- if eq (toString .Values.config.USE_DB_AUTHENTICATION) "false" }}
+
+WARNING: the API has no authentication (USE_DB_AUTHENTICATION=false). Restrict who can reach it
+(networkPolicy.enabled, no public Ingress).
+{{- end }}
+{{- if and .Values.nuqPostgres.enabled (not .Values.nuqPostgres.auth.existingSecret) }}
+
+WARNING: the built-in NuQ Postgres uses the password from values (nuqPostgres.auth.password).
+Use nuqPostgres.auth.existingSecret, or an external Postgres for production.
+{{- end }}

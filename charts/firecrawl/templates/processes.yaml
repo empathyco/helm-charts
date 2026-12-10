@@ -1,0 +1,91 @@
+{{- /* API and worker Deployments, all running the Firecrawl image. */}}
+{{- $root := . }}
+{{- $procs := include "firecrawl.processes" . | fromYaml }}
+{{- range $key := list "api" "worker" "nuqWorker" "nuqPrefetchWorker" "extractWorker" }}
+{{- $p := get $procs $key }}
+{{- $c := get $root.Values $key }}
+{{- if or (eq $key "api") (eq $key "nuqWorker") $c.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "firecrawl.fullname" $root }}-{{ $p.component }}
+  labels:
+    {{- include "firecrawl.labels" (dict "ctx" $root "component" $p.component) | nindent 4 }}
+spec:
+  replicas: {{ $c.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "firecrawl.selectorLabels" (dict "ctx" $root "component" $p.component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "firecrawl.selectorLabels" (dict "ctx" $root "component" $p.component) | nindent 8 }}
+        {{- with $root.Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        {{- include "firecrawl.configChecksums" $root | nindent 8 }}
+        {{- with $root.Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "firecrawl.podCommon" $root | nindent 6 }}
+      terminationGracePeriodSeconds: {{ $p.terminationGracePeriodSeconds }}
+      containers:
+        - name: {{ $p.component }}
+          image: {{ include "firecrawl.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          command: ["node"]
+          args: ["--max-old-space-size={{ $c.maxOldSpaceSize }}", {{ $p.script | quote }}]
+          {{- with $root.Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $c.port }}
+          envFrom:
+            {{- include "firecrawl.envFrom" $root | nindent 12 }}
+          env:
+            - name: FLY_PROCESS_GROUP
+              value: {{ $p.processGroup | quote }}
+            - name: {{ $p.portEnv }}
+              value: {{ $c.port | quote }}
+            {{- with $p.replicasEnv }}
+            - name: {{ . }}
+              value: {{ $c.replicaCount | quote }}
+            {{- end }}
+            - name: NUQ_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- include "firecrawl.nuqPostgresEnv" $root | nindent 12 }}
+            {{- with $c.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: {{ $p.liveness }}
+              port: http
+            initialDelaySeconds: {{ $p.initialDelaySeconds }}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          {{- if $p.readiness }}
+          readinessProbe:
+            httpGet:
+              path: {{ $p.readiness }}
+              port: http
+            initialDelaySeconds: {{ $p.initialDelaySeconds }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          {{- with $c.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- include "firecrawl.scheduling" (dict "ctx" $root "c" $c) | nindent 6 }}
+{{- end }}
+{{- end }}
